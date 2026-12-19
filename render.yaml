@@ -1,0 +1,27 @@
+databases:
+  - name: keeper-db
+    plan: free
+    databaseName: keeper
+    user: keeper
+
+services:
+  - type: web
+    name: keeper-bot
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /healthz
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.7
+      - key: BOT_TOKEN
+        sync: false
+      - key: WEBHOOK_SECRET
+        generateValue: true
+      - key: MAX_MEDIA_MB
+        value: "20"
+      - key: DATABASE_URL
+        fromDatabase:
+          name: keeper-db
+          property: connectionString

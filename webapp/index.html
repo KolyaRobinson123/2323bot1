@@ -1,0 +1,431 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Keeper — архив чатов</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#0F1222">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Onest:wght@400;500;600&family=Unbounded:wght@400;500;600&display=swap" rel="stylesheet">
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+:root{
+  --ink:#0F1222; --dusk:#181C36; --dusk2:#20254a; --line:rgba(236,233,255,.09);
+  --paper:#ECE9FF; --muted:rgba(236,233,255,.56);
+  --violet:#8B7CFF; --rose:#FF7A93; --mint:#5CE1B5; --amber:#FFC46B;
+  --glass:rgba(24,28,54,.72);
+  --safe-b:env(safe-area-inset-bottom,0px); --safe-t:env(safe-area-inset-top,0px);
+  --display:'Unbounded','Onest',system-ui,sans-serif; --body:'Onest',system-ui,-apple-system,sans-serif;
+}
+:root[data-theme="light"]{
+  --ink:#F4F2FF; --dusk:#FFFFFF; --dusk2:#ECE8FF; --line:rgba(15,18,34,.09);
+  --paper:#15183A; --muted:rgba(21,24,58,.56); --glass:rgba(255,255,255,.8);
+  --violet:#6B59F5; --rose:#E5476A; --mint:#12A57A; --amber:#C9830F;
+}
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%}
+body{font-family:var(--body);background:var(--ink);color:var(--paper);font-size:15px;line-height:1.45;
+  -webkit-font-smoothing:antialiased;overflow:hidden}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+input{font:inherit;color:inherit}
+svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;flex:none}
+
+/* фон: единственное «сияние» — над заголовком */
+.glow{position:fixed;inset:-20% -20% auto -20%;height:60%;pointer-events:none;z-index:0;
+  background:radial-gradient(40% 55% at 25% 30%,rgba(139,124,255,.34),transparent 70%),
+             radial-gradient(35% 50% at 78% 20%,rgba(255,122,147,.18),transparent 70%);
+  filter:blur(30px)}
+:root[data-theme="light"] .glow{opacity:.55}
+
+#app{position:relative;z-index:1;height:100%;display:flex;flex-direction:column}
+main{flex:1;overflow-y:auto;overscroll-behavior:contain;padding:calc(var(--safe-t) + 18px) 18px calc(96px + var(--safe-b))}
+.view{display:none}.view.on{display:block}
+h1,h2,.display{font-family:var(--display);font-weight:500;letter-spacing:-.02em}
+
+/* нижняя навигация */
+nav{position:fixed;left:12px;right:12px;bottom:calc(10px + var(--safe-b));z-index:5;display:flex;gap:4px;
+  padding:6px;border-radius:22px;background:var(--glass);border:1px solid var(--line);
+  backdrop-filter:blur(22px) saturate(1.4);-webkit-backdrop-filter:blur(22px) saturate(1.4)}
+nav button{flex:1;display:flex;flex-direction:column;align-items:center;gap:3px;padding:9px 0 7px;border-radius:16px;
+  font-size:11.5px;color:var(--muted);transition:background .2s,color .2s}
+nav button.on{background:rgba(139,124,255,.16);color:var(--paper)}
+nav button.on svg{stroke:var(--violet)}
+
+/* главная */
+.hello{color:var(--muted);font-size:14px;margin-bottom:10px;display:flex;align-items:center;gap:8px}
+.pulse{width:8px;height:8px;border-radius:50%;background:var(--mint);box-shadow:0 0 0 0 rgba(92,225,181,.6);animation:pulse 2.2s infinite}
+.pulse.off{background:var(--amber);animation:none}
+@keyframes pulse{70%{box-shadow:0 0 0 9px rgba(92,225,181,0)}100%{box-shadow:0 0 0 0 rgba(92,225,181,0)}}
+.hero{font-size:27px;line-height:1.22;margin-bottom:22px}
+.hero em{font-style:normal;color:var(--violet)}
+.ledger{border-top:1px solid var(--line);margin-bottom:26px}
+.ledger button{width:100%;display:flex;align-items:center;gap:14px;padding:15px 2px;border-bottom:1px solid var(--line);text-align:left}
+.ledger .ic{width:38px;height:38px;border-radius:12px;display:grid;place-items:center}
+.ic.rose{background:rgba(255,122,147,.14);color:var(--rose)}
+.ic.violet{background:rgba(139,124,255,.16);color:var(--violet)}
+.ic.mint{background:rgba(92,225,181,.14);color:var(--mint)}
+.ic.amber{background:rgba(255,196,107,.15);color:var(--amber)}
+.ledger .t{flex:1;font-weight:500}.ledger .t small{display:block;font-weight:400;color:var(--muted);font-size:13px}
+.ledger .n{font-family:var(--display);font-size:20px}
+.sec-title{font-size:16px;margin-bottom:14px;display:flex;justify-content:space-between;align-items:baseline}
+.sec-title button{font-family:var(--body);font-size:13px;color:var(--violet)}
+
+/* лента — «рельса» времени */
+.feed{position:relative;padding-left:22px}
+.feed::before{content:"";position:absolute;left:5px;top:6px;bottom:6px;width:1.5px;background:linear-gradient(var(--line),transparent)}
+.item{position:relative;margin-bottom:12px}
+.item::before{content:"";position:absolute;left:-21px;top:16px;width:11px;height:11px;border-radius:50%;
+  background:var(--ink);border:2px solid var(--violet)}
+.item.deleted::before{border-color:var(--rose);background:var(--rose)}
+.item.edited::before{border-color:var(--amber)}
+.item.hidden::before{border-color:var(--muted)}
+.bubble{padding:12px 14px 10px;border-radius:18px 18px 18px 6px;background:var(--dusk);border:1px solid var(--line)}
+.item.outgoing .bubble{background:var(--dusk2)}
+.item.deleted .bubble{border:1.5px dashed rgba(255,122,147,.55);background:linear-gradient(160deg,rgba(255,122,147,.1),rgba(255,122,147,.02))}
+.item.hidden .bubble{border:1.5px dashed var(--line);background:transparent}
+.who{display:flex;align-items:baseline;gap:8px;margin-bottom:4px}
+.who b{font-weight:600;font-size:14px;color:var(--violet)}
+.item.deleted .who b{color:var(--rose)}
+.who span{color:var(--muted);font-size:12.5px}
+.txt{white-space:pre-wrap;word-break:break-word}
+.foot{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:8px;font-size:12px;color:var(--muted)}
+.tag{display:inline-flex;align-items:center;gap:4px;padding:2px 8px 2px 6px;border-radius:99px;font-size:12px;font-weight:500}
+.tag svg{width:13px;height:13px}
+.tag.rose{background:rgba(255,122,147,.15);color:var(--rose)}
+.tag.amber{background:rgba(255,196,107,.16);color:var(--amber)}
+.tag.mute{background:var(--line);color:var(--muted)}
+.was{margin-top:8px;padding:8px 10px;border-radius:10px;background:rgba(255,196,107,.08);border-left:2px solid var(--amber);font-size:13.5px;color:var(--muted)}
+.was b{color:var(--amber);font-weight:500;display:block;font-size:12px;margin-bottom:2px}
+.media{margin:6px -4px 4px;border-radius:14px;overflow:hidden;background:#000;position:relative}
+.media img,.media video{display:block;width:100%;max-height:340px;object-fit:cover}
+.media.round{width:200px;height:200px;border-radius:50%;margin:6px 0}
+.media.round video{height:100%;object-fit:cover}
+.media.sticker{background:none;width:150px}
+.media.sticker img{object-fit:contain}
+audio{width:100%;margin:6px 0;height:38px}
+.file{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:12px;background:var(--line);margin:6px 0;color:inherit;text-decoration:none}
+.file small{color:var(--muted);display:block}
+.ghost{display:flex;gap:10px;align-items:center;color:var(--muted);font-size:13.5px;padding:4px 0}
+
+/* чаты */
+.search{display:flex;align-items:center;gap:10px;padding:11px 14px;border-radius:14px;background:var(--dusk);border:1px solid var(--line);margin-bottom:14px;color:var(--muted)}
+.search input{flex:1;background:none;border:0;outline:0;color:var(--paper);min-width:0}
+.chat{width:100%;display:flex;gap:13px;align-items:center;padding:12px 2px;border-bottom:1px solid var(--line);text-align:left}
+.av{width:46px;height:46px;border-radius:15px;display:grid;place-items:center;font-family:var(--display);font-size:16px;color:#fff;flex:none}
+.chat .mid{flex:1;min-width:0}.chat b{font-weight:600;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.chat p{color:var(--muted);font-size:13.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.chat .r{text-align:right;font-size:12px;color:var(--muted);display:flex;flex-direction:column;gap:5px;align-items:flex-end}
+.badge{min-width:22px;padding:1px 7px;border-radius:99px;background:var(--rose);color:#fff;font-weight:600;font-size:12px;text-align:center}
+.chips{display:flex;gap:8px;overflow-x:auto;margin:0 -18px 16px;padding:0 18px;scrollbar-width:none}
+.chips::-webkit-scrollbar{display:none}
+.chip{flex:none;padding:8px 14px;border-radius:99px;border:1px solid var(--line);color:var(--muted);font-size:13.5px;transition:.2s}
+.chip.on{background:var(--paper);color:var(--ink);border-color:transparent;font-weight:500}
+.chat-head{display:flex;align-items:center;gap:12px;margin-bottom:16px}
+.chat-head h2{font-size:19px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.back{width:38px;height:38px;border-radius:12px;background:var(--dusk);border:1px solid var(--line);display:grid;place-items:center;flex:none}
+
+/* медиа-сетка */
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;margin:0 -6px}
+.cell{position:relative;aspect-ratio:1;border-radius:10px;overflow:hidden;background:var(--dusk)}
+.cell img,.cell video{width:100%;height:100%;object-fit:cover;display:block}
+.cell .tag{position:absolute;left:5px;bottom:5px;backdrop-filter:blur(8px);background:rgba(15,18,34,.62);color:var(--rose)}
+.cell .play{position:absolute;right:6px;top:6px;color:#fff;filter:drop-shadow(0 1px 3px rgba(0,0,0,.6))}
+
+/* настройки */
+.set{display:flex;align-items:center;gap:14px;padding:16px 2px;border-bottom:1px solid var(--line)}
+.set .t{flex:1}.set small{display:block;color:var(--muted);font-size:13px}
+.sw{width:50px;height:30px;border-radius:99px;background:var(--line);position:relative;transition:.25s;flex:none}
+.sw::after{content:"";position:absolute;top:3px;left:3px;width:24px;height:24px;border-radius:50%;background:#fff;transition:.25s;box-shadow:0 2px 6px rgba(0,0,0,.3)}
+.sw.on{background:var(--violet)}.sw.on::after{transform:translateX(20px)}
+.steps{margin:6px 0 24px;padding:16px;border-radius:18px;background:var(--dusk);border:1px solid var(--line);color:var(--muted);font-size:14px}
+.steps ol{padding-left:20px;margin-top:8px}.steps li{margin:4px 0}.steps b{color:var(--paper);font-weight:500}
+.danger{margin-top:24px;width:100%;padding:14px;border-radius:14px;border:1px solid rgba(255,122,147,.4);color:var(--rose);font-weight:500}
+.more{display:block;margin:6px auto 0;padding:10px 18px;border-radius:99px;border:1px solid var(--line);color:var(--muted);font-size:14px}
+
+/* пустые и служебные состояния */
+.empty{text-align:center;padding:42px 20px;color:var(--muted)}
+.empty .ring{width:76px;height:76px;margin:0 auto 18px;border-radius:50%;border:1.5px dashed var(--line);display:grid;place-items:center;color:var(--violet)}
+.empty .ring svg{width:30px;height:30px}
+.empty b{display:block;color:var(--paper);font-family:var(--display);font-weight:500;font-size:16px;margin-bottom:6px}
+.sk{height:86px;border-radius:18px;margin-bottom:12px;background:linear-gradient(90deg,var(--dusk),var(--dusk2),var(--dusk));background-size:200% 100%;animation:sk 1.4s infinite linear}
+@keyframes sk{to{background-position:-200% 0}}
+#gate{position:fixed;inset:0;z-index:20;display:none;place-items:center;text-align:center;padding:30px;background:var(--ink)}
+#gate.on{display:grid}
+#viewer{position:fixed;inset:0;z-index:30;background:rgba(5,6,14,.94);display:none;align-items:center;justify-content:center;padding:16px}
+#viewer.on{display:flex;animation:fade .2s}
+#viewer img,#viewer video{max-width:100%;max-height:86vh;border-radius:14px}
+#viewer .x{position:absolute;top:calc(var(--safe-t) + 14px);right:16px;width:40px;height:40px;border-radius:50%;background:rgba(255,255,255,.14);color:#fff;display:grid;place-items:center}
+@keyframes fade{from{opacity:0}}
+#toast{position:fixed;left:50%;bottom:calc(92px + var(--safe-b));transform:translate(-50%,20px);opacity:0;z-index:40;padding:10px 16px;border-radius:14px;background:var(--paper);color:var(--ink);font-size:14px;transition:.25s;pointer-events:none}
+#toast.on{opacity:1;transform:translate(-50%,0)}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+button:focus-visible,input:focus-visible{outline:2px solid var(--violet);outline-offset:2px}
+</style>
+</head>
+<body>
+<div class="glow"></div>
+
+<div id="app">
+  <main id="main">
+    <section class="view on" id="v-home"></section>
+    <section class="view" id="v-chats"></section>
+    <section class="view" id="v-chat"></section>
+    <section class="view" id="v-media"></section>
+    <section class="view" id="v-settings"></section>
+  </main>
+  <nav id="nav">
+    <button data-tab="home" class="on"></button>
+    <button data-tab="chats"></button>
+    <button data-tab="media"></button>
+    <button data-tab="settings"></button>
+  </nav>
+</div>
+
+<div id="gate"><div class="empty"><div class="ring" id="gateIc"></div><b>Откройте архив из Telegram</b>Эта страница работает только внутри мини-приложения бота. Нажмите кнопку «Архив» в чате с ботом.</div></div>
+<div id="viewer"><button class="x" id="vx"></button><div id="vbody"></div></div>
+<div id="toast"></div>
+
+<script>
+const tg = window.Telegram && Telegram.WebApp;
+if (tg) { tg.ready(); tg.expand(); }
+const INIT = (tg && tg.initData) || "";
+const root = document.documentElement;
+function applyTheme(){
+  const light = tg && tg.colorScheme === "light";
+  root.dataset.theme = light ? "light" : "dark";
+  if (tg) { try { tg.setHeaderColor(light ? "#F4F2FF" : "#0F1222"); tg.setBackgroundColor(light ? "#F4F2FF" : "#0F1222"); } catch(e){} }
+}
+applyTheme(); tg && tg.onEvent("themeChanged", applyTheme);
+
+const I = {
+  home:'<svg viewBox="0 0 24 24"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>',
+  chats:'<svg viewBox="0 0 24 24"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/></svg>',
+  media:'<svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="10" r="1.6"/><path d="M21 16l-5-5-8 8"/></svg>',
+  settings:'<svg viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg>',
+  trash:'<svg viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></svg>',
+  edit:'<svg viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13 7l4 4"/></svg>',
+  ghost:'<svg viewBox="0 0 24 24"><path d="M5 21V11a7 7 0 0 1 14 0v10l-3-2-2 2-2-2-2 2-2-2z"/><circle cx="10" cy="11" r=".8"/><circle cx="14" cy="11" r=".8"/></svg>',
+  search:'<svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>',
+  back:'<svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg>',
+  close:'<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>',
+  file:'<svg viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/></svg>',
+  play:'<svg viewBox="0 0 24 24" style="fill:currentColor"><path d="M8 5v14l11-7z"/></svg>',
+  shield:'<svg viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M9 12l2 2 4-4"/></svg>'
+};
+document.querySelectorAll("nav button").forEach(b=>{
+  const t=b.dataset.tab, names={home:"Главная",chats:"Чаты",media:"Медиа",settings:"Настройки"};
+  b.innerHTML=I[t]+"<span>"+names[t]+"</span>";
+});
+document.getElementById("gateIc").innerHTML=I.shield;
+document.getElementById("vx").innerHTML=I.close;
+
+/* ───── утилиты ───── */
+const $ = s => document.querySelector(s);
+const esc = s => (s||"").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const hap = (t="light") => { try { tg.HapticFeedback.impactOccurred(t); } catch(e){} };
+function toast(t){ const el=$("#toast"); el.textContent=t; el.classList.add("on"); setTimeout(()=>el.classList.remove("on"),2200); }
+async function api(path, opt={}){
+  const r = await fetch("/api"+path, {...opt, headers:{"X-Init-Data":INIT,"Content-Type":"application/json"}});
+  if(!r.ok) throw new Error(r.status);
+  return r.json();
+}
+const mediaUrl = id => `/api/media/${id}?auth=${encodeURIComponent(INIT)}`;
+const fmtTime = iso => new Date(iso).toLocaleTimeString("ru-RU",{hour:"2-digit",minute:"2-digit"});
+function fmtDate(iso){
+  if(!iso) return "";
+  const d=new Date(iso), n=new Date(), day=86400000;
+  const same=d.toDateString()===n.toDateString();
+  if(same) return fmtTime(iso);
+  if(n-d<day*2 && d.getDate()===new Date(n-day).getDate()) return "вчера, "+fmtTime(iso);
+  return d.toLocaleDateString("ru-RU",{day:"numeric",month:"short"})+", "+fmtTime(iso);
+}
+const plural=(n,a,b,c)=>{n=Math.abs(n)%100;const m=n%10;return n>10&&n<20?c:m>1&&m<5?b:m===1?a:c};
+const hues=["#8B7CFF,#5B8CFF","#FF7A93,#FF9A6B","#5CE1B5,#3BB4D8","#FFC46B,#FF8A5B","#C77CFF,#8B7CFF","#4DD0E1,#5C7CFF"];
+const grad=id=>`linear-gradient(135deg,${hues[Math.abs(id)%hues.length]})`;
+const initial=t=>(t||"?").trim().charAt(0).toUpperCase();
+function skeleton(n=3){return Array.from({length:n},()=>'<div class="sk"></div>').join("")}
+function empty(title,text){return `<div class="empty"><div class="ring">${I.shield}</div><b>${title}</b>${text}</div>`}
+
+/* ───── карточка сообщения ───── */
+function mediaHTML(m){
+  if(!m.media_type) return "";
+  if(m.media_type==="hidden") return `<div class="ghost">${I.ghost}<span>Содержимое скрыто — похоже на исчезающее медиа</span></div>`;
+  if(!m.has_media) return `<div class="ghost">${I.file}<span>Файл не сохранён</span></div>`;
+  const u=mediaUrl(m.id);
+  switch(m.media_type){
+    case "photo": return `<div class="media" data-view="img" data-src="${u}"><img loading="lazy" src="${u}" alt=""></div>`;
+    case "video": return `<div class="media" data-view="video" data-src="${u}"><video preload="metadata" muted playsinline src="${u}#t=0.1"></video></div>`;
+    case "animation": return `<div class="media"><video autoplay loop muted playsinline src="${u}"></video></div>`;
+    case "video_note": return `<div class="media round"><video controls playsinline preload="metadata" src="${u}#t=0.1"></video></div>`;
+    case "voice": case "audio": return `<audio controls preload="none" src="${u}"></audio>`;
+    case "sticker": return m.mime==="image/webp" ? `<div class="media sticker"><img src="${u}" alt=""></div>` : `<div class="ghost">${I.file}<span>Анимированный стикер</span></div>`;
+    default: return `<a class="file" href="${u}" target="_blank">${I.file}<div>${esc(m.file_name||"Файл")}<small>${m.size?(m.size/1048576).toFixed(1)+" МБ":""}</small></div></a>`;
+  }
+}
+function msgHTML(m, showChat){
+  const cls=["item"]; if(m.deleted)cls.push("deleted"); else if(m.edited)cls.push("edited"); if(m.ttl)cls.push("hidden"); if(m.outgoing)cls.push("outgoing");
+  const tags=[];
+  if(m.deleted) tags.push(`<span class="tag rose">${I.trash}Удалено${m.deleted_at?" "+fmtTime(m.deleted_at):""}</span>`);
+  if(m.edited) tags.push(`<span class="tag amber">${I.edit}Изменено</span>`);
+  if(m.ttl) tags.push(`<span class="tag mute">${I.ghost}Исчезающее</span>`);
+  const was=(m.history||[]).map(h=>`<div class="was"><b>Было</b>${esc(h.text)||"—"}</div>`).join("");
+  return `<article class="${cls.join(" ")}"><div class="bubble">
+    <div class="who"><b>${esc(m.outgoing?"Вы":m.from_name)}</b>${showChat&&m.chat?`<span>в чате ${esc(m.chat)}</span>`:""}</div>
+    ${mediaHTML(m)}${m.text?`<div class="txt">${esc(m.text)}</div>`:""}${was}
+    <div class="foot"><span>${fmtDate(m.date)}</span>${tags.join("")}</div></div></article>`;
+}
+
+/* ───── навигация ───── */
+let tab="home", ME=null, chatState=null;
+function show(view){ document.querySelectorAll(".view").forEach(v=>v.classList.toggle("on",v.id==="v-"+view)); $("#main").scrollTop=0; }
+function setTab(t){
+  tab=t; chatState=null; hap();
+  document.querySelectorAll("nav button").forEach(b=>b.classList.toggle("on",b.dataset.tab===t));
+  tg&&tg.BackButton.hide(); show(t);
+  ({home:renderHome,chats:renderChats,media:renderMedia,settings:renderSettings})[t]();
+}
+document.querySelectorAll("nav button").forEach(b=>b.onclick=()=>setTab(b.dataset.tab));
+tg&&tg.BackButton.onClick(()=>{ if(chatState){ chatState=null; setTab(tab==="home"?"home":"chats"); } });
+
+/* ───── главная ───── */
+async function renderHome(){
+  const v=$("#v-home"); v.innerHTML=skeleton(4);
+  try{ ME=await api("/me"); }catch(e){ return fail(); }
+  const s=ME.stats, name=esc(ME.user.name||"");
+  const hero = s.total
+    ? `Спасено <em>${s.deleted}</em> ${plural(s.deleted,"сообщение","сообщения","сообщений")} и&nbsp;<em>${s.edited}</em> ${plural(s.edited,"правка","правки","правок")} из&nbsp;<em>${s.chats}</em> ${plural(s.chats,"чата","чатов","чатов")}`
+    : `Здесь появится всё, что у вас попытаются&nbsp;стереть`;
+  let h=`<div class="hello"><span class="pulse ${ME.connected?"":"off"}"></span>${ME.connected?"Keeper на страже, "+name:"Бот пока не подключён"}</div>
+    <h1 class="hero">${hero}</h1>
+    <div class="ledger">
+      <button data-go="deleted"><span class="ic rose">${I.trash}</span><span class="t">Удалённые<small>то, что собеседники стёрли</small></span><span class="n">${s.deleted}</span></button>
+      <button data-go="edited"><span class="ic amber">${I.edit}</span><span class="t">Изменённые<small>прежний текст сохранён</small></span><span class="n">${s.edited}</span></button>
+      <button data-go="media"><span class="ic violet">${I.media}</span><span class="t">Фото и видео<small>копии в вашем архиве</small></span><span class="n">${s.media}</span></button>
+      <button data-go="hidden"><span class="ic mint">${I.ghost}</span><span class="t">Исчезающие<small>что передал Telegram</small></span><span class="n">${s.hidden}</span></button>
+    </div>`;
+  if(!ME.connected) h+=`<div class="steps"><b>Подключите бота за минуту</b><ol><li>Настройки → <b>Telegram для бизнеса</b></li><li><b>Чат-боты</b> → введите имя бота</li><li>Выберите чаты и разрешите чтение</li></ol></div>`;
+  h+=`<div class="sec-title"><h2>Недавно удалили</h2><button data-go="deleted">Все</button></div><div id="recent">${skeleton(2)}</div>`;
+  v.innerHTML=h;
+  v.querySelectorAll("[data-go]").forEach(b=>b.onclick=()=>{
+    const g=b.dataset.go; hap();
+    if(g==="media") return setTab("media");
+    openChat(null,{title:{deleted:"Удалённые",edited:"Изменённые",hidden:"Исчезающие"}[g]},g);
+  });
+  try{
+    const r=await api("/messages?filter=deleted&limit=5");
+    $("#recent").innerHTML = r.items.length ? `<div class="feed">${r.items.map(m=>msgHTML(m,true)).join("")}</div>`
+      : empty("Пока тихо","Как только кто-то удалит сообщение, копия появится здесь.");
+    bindViewer("#recent");
+  }catch(e){}
+}
+
+/* ───── чаты ───── */
+let chatsCache=[];
+async function renderChats(){
+  const v=$("#v-chats");
+  v.innerHTML=`<h1 class="display" style="font-size:24px;margin-bottom:16px">Чаты</h1>
+    <label class="search">${I.search}<input id="cq" placeholder="Поиск по названию" autocomplete="off"></label><div id="clist">${skeleton(4)}</div>`;
+  try{ chatsCache=await api("/chats"); }catch(e){ return fail(); }
+  const draw=()=>{
+    const q=$("#cq").value.toLowerCase();
+    const list=chatsCache.filter(c=>c.title.toLowerCase().includes(q));
+    $("#clist").innerHTML = list.length ? list.map(c=>`
+      <button class="chat" data-id="${c.chat_id}">
+        <span class="av" style="background:${grad(c.chat_id)}">${esc(initial(c.title))}</span>
+        <span class="mid"><b>${esc(c.title)}</b><p>${esc(c.preview)||"—"}</p></span>
+        <span class="r"><span>${fmtDate(c.last_date).replace(/^вчера, /,"вчера")}</span>${c.deleted?`<span class="badge">${c.deleted}</span>`:""}</span>
+      </button>`).join("") : empty("Чатов пока нет","После подключения бота здесь появятся ваши диалоги.");
+    $("#clist").querySelectorAll(".chat").forEach(b=>b.onclick=()=>{ hap(); openChat(+b.dataset.id, chatsCache.find(c=>c.chat_id==b.dataset.id)); });
+  };
+  $("#cq").oninput=draw; draw();
+}
+
+async function openChat(chatId, info, filter="all"){
+  chatState={chatId,filter,q:"",info};
+  show("chat"); tg&&tg.BackButton.show();
+  const named = chatId!==null;
+  const v=$("#v-chat");
+  v.innerHTML=`<div class="chat-head"><button class="back" id="cb">${I.back}</button><h2>${esc(info.title)}</h2></div>
+    ${named?`<div class="chips" id="chips">
+      ${[["all","Все"],["deleted","Удалённые"],["edited","Изменённые"],["media","Медиа"],["hidden","Исчезающие"]].map(([k,l])=>`<button class="chip ${k===filter?"on":""}" data-f="${k}">${l}</button>`).join("")}</div>`:""}
+    <label class="search">${I.search}<input id="mq" placeholder="Поиск по тексту" autocomplete="off"></label>
+    <div id="mlist"></div>`;
+  $("#cb").onclick=()=>{ chatState=null; setTab(tab==="home"?"home":"chats"); };
+  if(named) v.querySelectorAll(".chip").forEach(c=>c.onclick=()=>{ hap(); chatState.filter=c.dataset.f;
+    v.querySelectorAll(".chip").forEach(x=>x.classList.toggle("on",x===c)); loadMessages(true); });
+  let t; $("#mq").oninput=e=>{ clearTimeout(t); t=setTimeout(()=>{ chatState.q=e.target.value; loadMessages(true); },300); };
+  loadMessages(true);
+}
+async function loadMessages(reset, before){
+  const st=chatState; if(!st) return;
+  const box=$("#mlist");
+  if(reset) box.innerHTML=skeleton(3);
+  const qs=new URLSearchParams({filter:st.filter,q:st.q,limit:30}); if(st.chatId!==null) qs.set("chat_id",st.chatId); if(before) qs.set("before",before);
+  try{
+    const r=await api("/messages?"+qs);
+    if(reset && !r.items.length){ box.innerHTML=empty("Ничего не найдено","Попробуйте другой фильтр или запрос."); return; }
+    const html=r.items.map(m=>msgHTML(m,st.chatId===null)).join("");
+    if(reset) box.innerHTML=`<div class="feed" id="feed">${html}</div>`; else $("#feed").insertAdjacentHTML("beforeend",html);
+    box.querySelector(".more")?.remove();
+    if(r.next){ box.insertAdjacentHTML("beforeend",`<button class="more">Показать ещё</button>`); box.querySelector(".more").onclick=()=>loadMessages(false,r.next); }
+    bindViewer("#mlist");
+  }catch(e){ box.innerHTML=empty("Не удалось загрузить","Проверьте соединение и попробуйте ещё раз."); }
+}
+
+/* ───── медиа ───── */
+async function renderMedia(){
+  const v=$("#v-media");
+  v.innerHTML=`<h1 class="display" style="font-size:24px;margin-bottom:16px">Медиа</h1><div id="grid">${skeleton(3)}</div>`;
+  try{
+    const r=await api("/messages?filter=media&limit=60");
+    $("#grid").innerHTML = r.items.length ? `<div class="grid">${r.items.map(m=>{
+      const u=mediaUrl(m.id), vid=m.media_type!=="photo";
+      return `<div class="cell" data-view="${vid?"video":"img"}" data-src="${u}">
+        ${vid?`<video muted preload="metadata" playsinline src="${u}#t=0.1"></video><span class="play">${I.play}</span>`:`<img loading="lazy" src="${u}" alt="">`}
+        ${m.deleted?`<span class="tag">${I.trash}Удалено</span>`:""}</div>`;}).join("")}</div>`
+      : empty("Медиа пока нет","Фото и видео из ваших чатов сохраняются сюда автоматически.");
+    bindViewer("#grid");
+  }catch(e){ fail(); }
+}
+
+/* ───── настройки ───── */
+async function renderSettings(){
+  const v=$("#v-settings");
+  if(!ME) try{ ME=await api("/me"); }catch(e){ return fail(); }
+  const S=ME.settings;
+  const row=(k,t,d)=>`<div class="set"><div class="t">${t}<small>${d}</small></div><button class="sw ${S[k]?"on":""}" data-k="${k}" role="switch" aria-checked="${S[k]}" aria-label="${t}"></button></div>`;
+  v.innerHTML=`<h1 class="display" style="font-size:24px;margin-bottom:8px">Настройки</h1>
+    ${row("notify_deleted","Присылать удалённые","Копия придёт в чат с ботом")}
+    ${row("notify_edited","Присылать правки","Покажу, что было и что стало")}
+    ${row("save_media","Сохранять медиа","Фото, видео, голосовые и файлы до 20 МБ")}
+    <div class="steps" style="margin-top:22px"><b>Что бот не сможет</b><br>Фото «на один просмотр» и медиа с таймером Telegram обычно не отдаёт ботам. В таком случае в архиве появится отметка «Исчезающее» без содержимого.</div>
+    <button class="danger" id="wipe">Стереть весь архив</button>`;
+  v.querySelectorAll(".sw").forEach(b=>b.onclick=async()=>{
+    hap(); const k=b.dataset.k, val=!S[k];
+    try{ ME.settings=await api("/settings",{method:"POST",body:JSON.stringify({[k]:val})}); b.classList.toggle("on",val); b.setAttribute("aria-checked",val); toast("Сохранено"); }
+    catch(e){ toast("Не удалось сохранить"); }
+  });
+  $("#wipe").onclick=()=>{
+    const go=async ok=>{ if(!ok) return; try{ await api("/archive",{method:"DELETE"}); ME=null; toast("Архив стёрт"); setTab("home"); }catch(e){ toast("Не удалось стереть"); } };
+    tg&&tg.showConfirm ? tg.showConfirm("Все сохранённые сообщения и медиа будут удалены без возможности восстановления.",go) : go(confirm("Стереть архив?"));
+  };
+}
+
+/* ───── просмотр медиа ───── */
+function bindViewer(scope){
+  document.querySelectorAll(scope+" [data-view]").forEach(el=>el.onclick=()=>{
+    hap(); const src=el.dataset.src;
+    $("#vbody").innerHTML = el.dataset.view==="video" ? `<video controls autoplay playsinline src="${src}"></video>` : `<img src="${src}" alt="">`;
+    $("#viewer").classList.add("on");
+  });
+}
+$("#vx").onclick=()=>{ $("#viewer").classList.remove("on"); $("#vbody").innerHTML=""; };
+$("#viewer").onclick=e=>{ if(e.target.id==="viewer") $("#vx").click(); };
+
+function fail(){ if(!INIT) $("#gate").classList.add("on"); else toast("Не удалось загрузить данные"); }
+
+if(!INIT) $("#gate").classList.add("on"); else renderHome();
+</script>
+</body>
+</html>
